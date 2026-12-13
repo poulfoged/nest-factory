@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFrameworks>netstandard2.0;net8.0</TargetFrameworks>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
-    <ImplicitUsings>disable</ImplicitUsings>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RootNamespace>ElasticFactory</RootNamespace>
     <AssemblyName>ElasticFactory</AssemblyName>
     <OutputType>Library</OutputType>
@@ -15,7 +16,7 @@
 
   <PropertyGroup>
     <PackageId>elastic-factory</PackageId>
-    <Version>1.0.0-alpha.1</Version>
+    <Version>8.0.0-alpha.1</Version>
     <Authors>Poul Foged Nielsen</Authors>
     <Copyright>Copyright (c) 2015 Poul Foged Nielsen</Copyright>
     <Description>Factory for Elastic.Clients.Elasticsearch that ensures indices, mappings and aliases exist before a client is handed out. Successor to nest-factory, ported from NEST 6 to the Elasticsearch .NET client 8.x.</Description>

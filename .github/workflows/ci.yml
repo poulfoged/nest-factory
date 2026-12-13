@@ -13,7 +13,6 @@ permissions:
 env:
   SOLUTION: source/Nest Client Factory.sln
   LIBRARY: source/ElasticFactory/ElasticFactory.csproj
-  TESTS: source/ElasticFactory.Tests/ElasticFactory.Tests.csproj
 
 jobs:
   build:
@@ -43,7 +42,7 @@ jobs:
           echo "elastic-factory ${version}"
 
       - name: Test
-        run: dotnet run --project "$TESTS" -c Release --no-build
+        run: dotnet test "$SOLUTION" -c Release
 
       - name: Pack
         run: dotnet pack "$LIBRARY" -c Release --no-build -o artifacts -p:PackageVersion=${{ steps.version.outputs.value }}

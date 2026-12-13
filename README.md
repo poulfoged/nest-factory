@@ -13,11 +13,12 @@ concurrent callers until the first initialization has completed.
 
 The repository hosts two packages:
 
-| Package | Client | Status |
-|---|---|---|
-| `elastic-factory` | `Elastic.Clients.Elasticsearch` 8.x | Active |
-| `nest-factory` | `NEST` 6.x | Frozen at 6.0.3 |
+| Package | Version | Client | Status |
+|---|---|---|---|
+| `elastic-factory` | 8.x | `Elastic.Clients.Elasticsearch` 8.x | Active |
+| `nest-factory` | 6.x | `NEST` 6.x | Frozen at 6.0.3 |
 
+The major version follows the client major, the way `nest-factory` 6.x followed NEST 6.
 `nest-factory` is not deprecated, but it will not receive new features. If you run Elasticsearch 6.x
 (or target .NET Framework 4.6.1), stay on `nest-factory` 6.x. A process uses one of the two packages,
 never both.
@@ -28,7 +29,9 @@ never both.
 
 `PM> Install-Package elastic-factory`
 
-Targets `netstandard2.0` and `net8.0`, and pulls in `Elastic.Clients.Elasticsearch` 8.x.
+Targets `net10.0` and pulls in `Elastic.Clients.Elasticsearch` 8.x. .NET 8 and 9 are out of support,
+so the package does not target them; an application that cannot move to .NET 10 stays on the
+`nest-factory` 6.x line.
 
 ### What the factory does
 
@@ -137,7 +140,7 @@ A failed probe or action is not cached: callers waiting on it receive the except
 
 The shape of the API is unchanged; only the client and settings types differ:
 
-| nest-factory 6.x | elastic-factory 1.x |
+| nest-factory 6.x | elastic-factory 8.x |
 |---|---|
 | `namespace NestClientFactory` | `namespace ElasticFactory` |
 | `Nest.IElasticClient` | `Elastic.Clients.Elasticsearch.ElasticsearchClient` |
@@ -223,14 +226,14 @@ var elasticClient = await new ClientFactory()
 
 ```bash
 dotnet build "source/Nest Client Factory.sln"
-dotnet run --project source/ElasticFactory.Tests/ElasticFactory.Tests.csproj -c Release
+dotnet test "source/Nest Client Factory.sln" -c Release
 dotnet pack source/ElasticFactory/ElasticFactory.csproj -c Release -o artifacts
 ```
 
-The `ElasticFactory.Tests` project uses xUnit v3 with the Microsoft.Testing.Platform runner. On the
-.NET 10 SDK and later, `dotnet test` requires opting in to the MTP runner; running the project
-directly works on every SDK. The legacy `NestClientFactoryTests` project targets `netcoreapp3.0` and
-is only built, not run, by CI.
+Both test projects use xUnit v3 with the Microsoft.Testing.Platform runner; `global.json` opts this
+repository into the .NET 10 `dotnet test` experience. The `NestClientFactoryTests` project covers the
+frozen 6.x package and runs against NEST 6 on .NET 10 — it constructs clients but never talks to a
+cluster.
 
 See [RELEASING.md](RELEASING.md) for how packages are published.
 
