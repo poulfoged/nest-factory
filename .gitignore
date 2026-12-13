@@ -196,3 +196,5 @@ FakesAssemblies/
 
 
 .vscode
+# Local package output
+artifacts/

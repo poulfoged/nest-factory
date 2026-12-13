@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RootNamespace>ElasticFactory</RootNamespace>
+    <AssemblyName>ElasticFactory</AssemblyName>
+    <OutputType>Library</OutputType>
+    <IsPackable>true</IsPackable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>elastic-factory</PackageId>
+    <Version>8.0.0-alpha.1</Version>
+    <Authors>Poul Foged Nielsen</Authors>
+    <Copyright>Copyright (c) 2015 Poul Foged Nielsen</Copyright>
+    <Description>Factory for Elastic.Clients.Elasticsearch that ensures indices, mappings and aliases exist before a client is handed out. Successor to nest-factory, ported from NEST 6 to the Elasticsearch .NET client 8.x.</Description>
+    <PackageTags>elasticsearch;elastic;client;factory;initialization;indices;nest</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/poulfoged/nest-factory</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/poulfoged/nest-factory.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>logo.png</PackageIcon>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Elastic.Clients.Elasticsearch" Version="8.18.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="..\..\logo.png" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+</Project>

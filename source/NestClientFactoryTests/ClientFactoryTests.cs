@@ -1,188 +1,193 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Diagnostics;
-using System.Linq;
-using System.Threading.Tasks;
-using Nest;
-using NestClientFactory;
+﻿using NestClientFactory;
 using NestClientFactory.Lifestyle;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Shouldly;
+using Xunit;
 
-namespace NestClientFactoryTests
+namespace NestClientFactoryTests;
+
+/// <summary>
+/// Behaviour tests for the frozen nest-factory 6.x package. These do not talk to Elasticsearch:
+/// the client is constructed but never used for requests.
+/// </summary>
+public class ClientFactoryTests
 {
-    [TestClass]
-    public class ClientFactoryTests
+    private static ClientFactory Factory() =>
+        new(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>());
+
+    private static string UniqueName(string prefix) => prefix + "-" + Guid.NewGuid().ToString("N");
+
+    [Fact]
+    public async Task Probe_returning_false_runs_the_action()
     {
-        [TestMethod]
-        public async Task When_probe_returns_false_action_is_executed()
-        {
-            ////Arrange
-            var wasActionCalled = false;
+        var actionCalled = false;
 
-            ////Act
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .InitializationLifeStyle(new TransientLifestyle())
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.FromResult(false))
-                    .Action(async elasticClient => await Task.Run(() => wasActionCalled = true)))
-                .CreateClient();
+        await Factory()
+            .InitializationLifeStyle(new TransientLifestyle())
+            .Initialize(UniqueName("index"), i => i
+                .Probe(_ => Task.FromResult(false))
+                .Action(async _ =>
+                {
+                    await Task.Yield();
+                    actionCalled = true;
+                    return true;
+                }))
+            .CreateClient();
 
-            ////Assert
-            Assert.IsTrue(wasActionCalled);
-        }
+        actionCalled.ShouldBeTrue();
+    }
 
-        [TestMethod]
-        public async Task Two_clients_are_both_initialized()
-        {
-            ////Arrange
-            var wasActionCalled = false;
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .ConstructUsing(() => new ElasticClient(), new Uri("http://server-1"))
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.FromResult(false))
-                    .Action(async elasticClient => await Task.Run(() => true)))
-                .CreateClient();
+    [Fact]
+    public async Task Probe_returning_true_skips_the_action()
+    {
+        var actionCalled = false;
 
-            ////Act
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .ConstructUsing(() => new ElasticClient(), new Uri("http://server-2"))
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.FromResult(false))
-                    .Action(async elasticClient => await Task.Run(() => wasActionCalled = true)))
-                .CreateClient();
+        await Factory()
+            .InitializationLifeStyle(new TransientLifestyle())
+            .Initialize(UniqueName("index"), i => i
+                .Probe(_ => Task.FromResult(true))
+                .Action(async _ =>
+                {
+                    await Task.Yield();
+                    actionCalled = true;
+                    return true;
+                }))
+            .CreateClient();
 
-            ////Assert
-            Assert.IsTrue(wasActionCalled);
-        }
+        actionCalled.ShouldBeFalse();
+    }
 
-        [TestMethod]
-        public async Task When_probe_returns_true_action_is_not_executed()
-        {
-            ////Arrange
-            var wasActionCalled = false;
+    [Fact]
+    public async Task Two_clients_on_different_servers_are_both_initialized()
+    {
+        var probes = 0;
+        var name = UniqueName("multi-server");
 
-            ////Act
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.FromResult(true))
-                    .Action(async elasticClient => await Task.Run(() => wasActionCalled = true)))
-                .CreateClient();
+        Task CreateClient(string server) => Factory()
+            .ConstructUsing(() => new Nest.ElasticClient(), new Uri(server))
+            .Initialize(name, i => i
+                .Probe(_ =>
+                {
+                    Interlocked.Increment(ref probes);
+                    return Task.FromResult(true);
+                })
+                .Action(_ => Task.FromResult(true)))
+            .CreateClient();
 
-            ////Assert
-            Assert.IsFalse(wasActionCalled);
-        }
+        await CreateClient("http://server-1");
+        await CreateClient("http://server-2");
 
-        [TestMethod]
-        public async Task Trancient_lifestyle_calls_every_time()
-        {
-            ////Arrange
-            var wasActionCalled = false;
+        probes.ShouldBe(2);
+    }
 
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.FromResult(true))
-                    .Action(async elasticClient => await Task.FromResult(true)))
-                .CreateClient();
+    [Fact]
+    public async Task Static_lifestyle_caches_across_factory_instances()
+    {
+        var probes = 0;
+        var name = UniqueName("static");
 
-            ////Act
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .InitializationLifeStyle(new TransientLifestyle())
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.Run(() => wasActionCalled = true))
-                    .Action(async elasticClient => await Task.FromResult(true)))
-                .CreateClient();
+        Task CreateClient() => Factory()
+            .Initialize(name, i => i
+                .Probe(_ =>
+                {
+                    Interlocked.Increment(ref probes);
+                    return Task.FromResult(true);
+                })
+                .Action(_ => Task.FromResult(true)))
+            .CreateClient();
 
-            ////Assert
-            Assert.IsTrue(wasActionCalled);
-        }
+        await CreateClient();
+        await CreateClient();
 
-        [TestMethod]
-        public async Task When_already_ensured_nothing_will_execute()
-        {
-            ////Arrange
-            var wasActionCalled = false;
+        probes.ShouldBe(1);
+    }
 
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.FromResult(true))
-                    .Action(async elasticClient => await Task.FromResult(true)))
-                .CreateClient();
+    [Fact]
+    public async Task Transient_lifestyle_probes_every_instance()
+    {
+        var probes = 0;
+        var name = UniqueName("transient");
 
-            ////Act
-            await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.Run(() => wasActionCalled = true))
-                    .Action(async elasticClient => await Task.FromResult(true)))
-                .CreateClient();
+        await Factory()
+            .Initialize(name, i => i
+                .Probe(_ =>
+                {
+                    Interlocked.Increment(ref probes);
+                    return Task.FromResult(true);
+                })
+                .Action(_ => Task.FromResult(true)))
+            .CreateClient();
 
-            ////Assert
-            Assert.IsFalse(wasActionCalled);
-        }
+        await Factory()
+            .InitializationLifeStyle(new TransientLifestyle())
+            .Initialize(name, i => i
+                .Probe(_ =>
+                {
+                    Interlocked.Increment(ref probes);
+                    return Task.FromResult(true);
+                })
+                .Action(_ => Task.FromResult(true)))
+            .CreateClient();
 
-        [TestMethod]
-        public async Task With_multiple_threads_statement_is_executed_once()
-        {
-            ////Arrange
-            var count = 0;
-            var lifestyle = new TransientLifestyle();
-            ////Act
-            var tasks = Enumerable.Range(0, 100).Select(r => Task.Factory.StartNew(async () =>
-            {
-                await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .InitializationLifeStyle(lifestyle)
-                .Initialize("my-index", i => i
-                    .Probe(async elasticClient => await Task.Run(delegate { count++; return false; }))
-                    .Action(async elasticClient => await Task.FromResult(true)))
-                .CreateClient();
-            }, TaskCreationOptions.LongRunning)).ToList();
-            await Task.WhenAll(tasks);
+        probes.ShouldBe(2);
+    }
 
-            ////Assert
-            Assert.AreEqual(1, count);
-        }
+    [Fact]
+    public async Task Concurrent_factories_execute_the_probe_once()
+    {
+        var probes = 0;
+        var lifestyle = new TransientLifestyle();
+        var name = UniqueName("concurrent-probe");
 
-        [TestMethod]
-        public async Task All_calls_will_wait_for_the_first_call()
-        {
-            ////Arrange
-            var started = DateTime.UtcNow;
+        Task CreateClient() => Factory()
+            .InitializationLifeStyle(lifestyle)
+            .Initialize(name, i => i
+                .Probe(async _ =>
+                {
+                    Interlocked.Increment(ref probes);
+                    await Task.Delay(50);
+                    return true;
+                })
+                .Action(_ => Task.FromResult(true)))
+            .CreateClient();
 
-            IList<TimeSpan> executionTimes = new List<TimeSpan>();
+        var callers = Enumerable.Range(0, 20).Select(_ => Task.Run(CreateClient)).ToArray();
 
-            ////Act
-            var tasks = Enumerable.Range(0, 100).Select(r => Task.Factory.StartNew(async () =>
-            {
-                await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                    .Initialize("my-index", i => i
-                        .Probe(async elasticClient => await Task.Run(async delegate { await Task.Delay(1200); executionTimes.Add(DateTime.UtcNow - started); return false; }))
-                        .Action(async elasticClient => await Task.FromResult(true)))
-                    .CreateClient();
-            }, TaskCreationOptions.LongRunning)).ToList();
-            await Task.WhenAll(tasks);
+        await Task.WhenAll(callers).WaitAsync(TimeSpan.FromSeconds(10));
 
-            ////Assert
-            Assert.IsTrue(executionTimes.All(e => e.TotalSeconds > 1000));
-        }
+        probes.ShouldBe(1);
+    }
 
-        public async Task Full_interface()
-        {
-            var elasticClient = await new ClientFactory(Enumerable.Empty<IClientConfigurator>(), Enumerable.Empty<IConnectionSettingsConfigurator>())
-                .ConstructUsing(() => new ElasticClient())
-                .EnableInfoLogging()
-                .LogTo((format, args) => Trace.WriteLine(string.Format(format, args)))
-                .InitializationLifeStyle(new StaticLifestyle())
-                .Initialize("my-index", i => i
-                    .Probe(async client => await client.IndexExistsAsync(Indices.Index("test_index")))
-                    .Action(async client => await client.CreateIndexAsync("test_index")))
-                .Initialize("my-mapping", i => i
-                    .Probe(async client => await client.GetMappingAsync<dynamic>(m => m.Index("test_index").Type("my-type")))
-                    .Action(async client => await client.MapAsync<dynamic>(m => m.Index("test_index").Type("my-type").Properties(p => p.Text(s => s.Name("hello"))))))
-                .Initialize("my-alias", i => i
-                    .Probe(async client => await client.AliasExistsAsync(a => a.Name("test_read")))
-                    .Action(async client => await client.AliasAsync(a => a.Add(b => b.Alias("test_read").Index("test_index")))))
-                .CreateClient();
-        }
+    [Fact]
+    public async Task Concurrent_callers_wait_for_the_first_initialization()
+    {
+        var lifestyle = new TransientLifestyle();
+        var name = UniqueName("waiters");
+        var probeStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseProbe = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        Task CreateClient() => Factory()
+            .InitializationLifeStyle(lifestyle)
+            .Initialize(name, i => i
+                .Probe(async _ =>
+                {
+                    probeStarted.TrySetResult(true);
+                    await releaseProbe.Task;
+                    return false;
+                })
+                .Action(_ => Task.FromResult(true)))
+            .CreateClient();
+
+        var first = Task.Run(CreateClient);
+        await probeStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var waiting = Enumerable.Range(0, 20).Select(_ => Task.Run(CreateClient)).ToArray();
+        await Task.Delay(200);
+
+        waiting.Any(caller => caller.IsCompleted).ShouldBeFalse();
+
+        releaseProbe.SetResult(true);
+
+        await Task.WhenAll(waiting).WaitAsync(TimeSpan.FromSeconds(10));
+        await first.WaitAsync(TimeSpan.FromSeconds(10));
     }
 }
-
-
